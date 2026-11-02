@@ -4,6 +4,7 @@ import { JellyfinNotice } from '@/components/JellyfinNotice'
 import { MobileWidgetsContainer } from '@/components/MobileWidgetsContainer'
 import SearchContainer from '@/components/SearchContainer'
 import { SubscriptionsWidget } from '@/components/SubscriptionsWidget'
+import { ValheimJoinWidget } from '@/components/ValheimJoinWidget'
 import { WatchRankingWidget } from '@/components/WatchRankingWidget'
 import { useDownloadState } from '@/hooks/useDownloadState'
 import { formatEta } from '@/utils/formatters'
@@ -124,6 +125,7 @@ export const ClientPageWrapper = () => {
             <MobileWidgetsContainer onCollapsedChange={setIsCollapsed} />
             <SubscriptionsWidget />
             <WatchRankingWidget />
+            <ValheimJoinWidget />
             <JellyfinNotice isCollapsed={isCollapsed} />
             <SearchContainer />
         </>
