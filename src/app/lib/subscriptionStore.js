@@ -19,6 +19,8 @@ export async function addSubscription({ tmdbId, title, language = 'de-DE' }) {
             existing.active = true
             existing.title = title || existing.title
             existing.language = language
+            // Counted for the previous language; the check that follows sets it again
+            existing.otherLanguageCount = 0
             return existing
         }
         const subscription = {
@@ -74,12 +76,14 @@ export async function markEpisodeDownloaded(tmdbId, { season, episode, torrentId
     })
 }
 
-export async function markSubscriptionChecked(tmdbId, { error = null } = {}) {
+export async function markSubscriptionChecked(tmdbId, { error = null, otherLanguageCount = 0 } = {}) {
     return updateStore(subscriptions => {
         const subscription = subscriptions.find(sub => sub.tmdbId === Number(tmdbId))
         if (!subscription) return null
         subscription.lastCheckedAt = new Date().toISOString()
         subscription.lastError = error
+        // A failed check knows nothing about the tracker, so it keeps the last count
+        if (!error) subscription.otherLanguageCount = otherLanguageCount
         return subscription
     })
 }

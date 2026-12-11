@@ -3,6 +3,7 @@ import {
     getSubscriptions,
     removeSubscription,
 } from '@/app/lib/subscriptionStore'
+import { SUBSCRIPTION_LANGUAGES } from '@/app/lib/tsApi'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
@@ -21,6 +22,10 @@ export async function POST(request) {
 
         if (!tmdbId) {
             return NextResponse.json({ error: 'TMDB ID is required' }, { status: 400 })
+        }
+
+        if (!SUBSCRIPTION_LANGUAGES.includes(language)) {
+            return NextResponse.json({ error: `Unsupported language: ${language}` }, { status: 400 })
         }
 
         const subscription = await addSubscription({ tmdbId, title, language })

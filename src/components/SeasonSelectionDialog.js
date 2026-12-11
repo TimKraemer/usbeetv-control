@@ -1,4 +1,10 @@
 'use client'
+import {
+    SUBSCRIPTION_LANGUAGES,
+    SubscriptionLanguageToggle,
+    otherSubscriptionLanguage,
+    saveSubscription,
+} from '@/components/ui/SubscriptionLanguageToggle'
 import { formatBytes } from '@/utils/formatters'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import DownloadIcon from '@mui/icons-material/Download'
@@ -44,6 +50,9 @@ export const SeasonSelectionDialog = ({
     const [showSlowDownloadWarning, setShowSlowDownloadWarning] = useState(false)
     const [isSubscribed, setIsSubscribed] = useState(false)
     const [subscriptionLoading, setSubscriptionLoading] = useState(false)
+    // Language of the existing subscription or the one picked here; the browser language until then
+    const [pickedLanguage, setPickedLanguage] = useState(null)
+    const subscriptionLanguage = pickedLanguage ?? language
 
     const fetchSeasons = useCallback(async () => {
         setLoading(true)
@@ -89,6 +98,7 @@ export const SeasonSelectionDialog = ({
                 sub => String(sub.tmdbId) === String(tmdbId)
             )
             setIsSubscribed(!!subscription?.active)
+            setPickedLanguage(subscription?.active ? subscription.language : null)
         } catch (error) {
             console.error('Error fetching subscription status:', error)
         }
@@ -106,23 +116,7 @@ export const SeasonSelectionDialog = ({
         setSubscriptionLoading(true)
         try {
             if (nextSubscribed) {
-                const response = await fetch('/api/subscriptions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tmdbId, title: showName, language }),
-                })
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
-                // Notify widget immediately, then kick off first check in background
-                window.dispatchEvent(new Event('usbeetv:subscriptions-changed'))
-                fetch('/api/subscriptions/check', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tmdbId }),
-                }).then(() => {
-                    window.dispatchEvent(new Event('usbeetv:subscriptions-changed'))
-                }).catch(error => {
-                    console.error('Error running initial subscription check:', error)
-                })
+                await saveSubscription({ tmdbId, title: showName, language: subscriptionLanguage })
             } else {
                 const response = await fetch(`/api/subscriptions?tmdbId=${tmdbId}`, {
                     method: 'DELETE',
@@ -136,6 +130,42 @@ export const SeasonSelectionDialog = ({
         } finally {
             setSubscriptionLoading(false)
         }
+    }
+
+    const handleSubscriptionLanguageChange = async (nextLanguage) => {
+        const previousLanguage = pickedLanguage
+        setPickedLanguage(nextLanguage)
+        if (!isSubscribed) return
+        setSubscriptionLoading(true)
+        try {
+            await saveSubscription({ tmdbId, title: showName, language: nextLanguage })
+        } catch (error) {
+            console.error('Error changing subscription language:', error)
+            setPickedLanguage(previousLanguage)
+        } finally {
+            setSubscriptionLoading(false)
+        }
+    }
+
+    /** Which single episodes the subscription would load for a season, or why it loads none. */
+    const episodeHint = (season) => {
+        const plural = (count) => `${count} Einzelfolge${count !== 1 ? 'n' : ''}`
+        const otherLanguage = otherSubscriptionLanguage(subscriptionLanguage)
+        const ownCount = season.episodeCounts?.[subscriptionLanguage] || 0
+        const otherCount = season.episodeCounts?.[otherLanguage] || 0
+        if (ownCount > 0) {
+            return {
+                className: 'text-purple-300',
+                text: `${plural(ownCount)} auf ${SUBSCRIPTION_LANGUAGES[subscriptionLanguage]} verfügbar (Abo lädt automatisch)`,
+            }
+        }
+        if (otherCount > 0) {
+            return {
+                className: 'text-amber-300',
+                text: `${plural(otherCount)} nur auf ${SUBSCRIPTION_LANGUAGES[otherLanguage]} verfügbar. Das Abo lädt sie erst, wenn es auf ${SUBSCRIPTION_LANGUAGES[otherLanguage]} steht.`,
+            }
+        }
+        return null
     }
 
     const handleSeasonToggle = (seasonNumber) => {
@@ -339,7 +369,7 @@ export const SeasonSelectionDialog = ({
                             )}
 
                             {showInfo && !showInfo.isEnded && (
-                                <Box className="mb-4 p-3 rounded-lg border border-purple-500 bg-purple-900/20 flex items-center justify-between gap-3">
+                                <Box className="mb-4 p-3 rounded-lg border border-purple-500 bg-purple-900/20 flex flex-wrap items-center justify-between gap-3">
                                     <Box className="flex items-center gap-2 min-w-0">
                                         <NotificationsActiveIcon className="text-purple-400" />
                                         <Box className="min-w-0">
@@ -347,22 +377,29 @@ export const SeasonSelectionDialog = ({
                                                 Serie abonnieren
                                             </Typography>
                                             <Typography variant="caption" className="text-gray-400">
-                                                Neue Folgen automatisch laden, sobald verfügbar
+                                                Lädt neue Folgen automatisch, sobald es sie auf {SUBSCRIPTION_LANGUAGES[subscriptionLanguage]} gibt
                                             </Typography>
                                         </Box>
                                     </Box>
-                                    <FormControlLabel
-                                        control={
-                                            <Switch
-                                                checked={isSubscribed}
-                                                onChange={handleSubscriptionToggle}
-                                                disabled={subscriptionLoading}
-                                                color="secondary"
-                                            />
-                                        }
-                                        label={isSubscribed ? 'Aktiv' : 'Aus'}
-                                        className="text-white m-0"
-                                    />
+                                    <Box className="flex items-center gap-3">
+                                        <SubscriptionLanguageToggle
+                                            value={subscriptionLanguage}
+                                            onChange={handleSubscriptionLanguageChange}
+                                            disabled={subscriptionLoading}
+                                        />
+                                        <FormControlLabel
+                                            control={
+                                                <Switch
+                                                    checked={isSubscribed}
+                                                    onChange={handleSubscriptionToggle}
+                                                    disabled={subscriptionLoading}
+                                                    color="secondary"
+                                                />
+                                            }
+                                            label={isSubscribed ? 'Aktiv' : 'Aus'}
+                                            className="text-white m-0"
+                                        />
+                                    </Box>
                                 </Box>
                             )}
 
@@ -386,9 +423,9 @@ export const SeasonSelectionDialog = ({
                                                 {season.episodeCount} Episode{season.episodeCount !== 1 ? 'n' : ''}
                                             </Typography>
 
-                                            {!season.hasTorrent && season.availableEpisodeCount > 0 && (
-                                                <Typography variant="caption" className="text-purple-300 block mt-1">
-                                                    {season.availableEpisodeCount} Einzelfolge{season.availableEpisodeCount !== 1 ? 'n' : ''} verfügbar (Abo lädt automatisch)
+                                            {!season.hasTorrent && episodeHint(season) && (
+                                                <Typography variant="caption" className={`${episodeHint(season).className} block mt-1`}>
+                                                    {episodeHint(season).text}
                                                 </Typography>
                                             )}
 

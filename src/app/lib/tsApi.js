@@ -167,6 +167,20 @@ export function matchesLanguage(row, userLanguage, originalLanguage) {
     return hasGerman
 }
 
+/** Languages a subscription can be set to; matchesLanguage knows exactly these two. */
+export const SUBSCRIPTION_LANGUAGES = ['de-DE', 'en-US']
+
+/** Episodes ("season:episode") that have a single-episode release in the given language. */
+export function episodeKeysInLanguage(rows, language, originalLanguage) {
+    const keys = new Set()
+    for (const row of rows) {
+        const parsed = parseSeasonEpisode(row.name)
+        if (!parsed || parsed.episode === null) continue
+        if (matchesLanguage(row, language, originalLanguage)) keys.add(`${parsed.season}:${parsed.episode}`)
+    }
+    return keys
+}
+
 export function validateLanguage(row, userLanguage, originalLanguage, type) {
     const { hasGerman, hasEnglish } = getTorrentLanguages(row, originalLanguage)
     const subject = type === 'movie' ? 'r Film' : ' Serie'

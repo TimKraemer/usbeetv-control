@@ -1,6 +1,8 @@
 import { findSeriesByTmdbId, getSeriesSeasonNumbers } from '@/app/lib/jellyfinApi'
 import { getTvShowDetails, isSeriesEnded } from '@/app/lib/tmdbApi'
 import {
+    SUBSCRIPTION_LANGUAGES,
+    episodeKeysInLanguage,
     fetchTorrentsByTmdbId,
     isSeasonPack,
     parseSeasonEpisode,
@@ -56,20 +58,20 @@ export async function GET(request) {
             if (!isSeasonPack(row)) return null
             return parseSeasonEpisode(row.name).season
         })
-        const episodeMap = new Map() // season -> Set(episode)
-        for (const row of sortedRows) {
-            const parsed = parseSeasonEpisode(row.name)
-            if (!parsed || parsed.episode === null) continue
-            if (!episodeMap.has(parsed.season)) episodeMap.set(parsed.season, new Set())
-            episodeMap.get(parsed.season).add(parsed.episode)
-        }
+        // A subscription only loads releases in its own language, so the dialog
+        // needs the single-episode count for each language it can be set to
+        const episodeKeys = Object.fromEntries(SUBSCRIPTION_LANGUAGES.map(subscriptionLanguage =>
+            [subscriptionLanguage, [...episodeKeysInLanguage(rows, subscriptionLanguage, originalLanguage)]]
+        ))
 
         const availableSeasons = []
         for (const season of allSeasons) {
             if (season.season_number <= 0 || season.episode_count <= 0) continue
             const seasonNumber = season.season_number
             const torrentRow = seasonPackMap.get(seasonNumber)
-            const availableEpisodes = [...(episodeMap.get(seasonNumber) || [])].sort((a, b) => a - b)
+            const episodeCounts = Object.fromEntries(Object.entries(episodeKeys).map(([subscriptionLanguage, keys]) =>
+                [subscriptionLanguage, keys.filter(key => key.startsWith(`${seasonNumber}:`)).length]
+            ))
 
             availableSeasons.push({
                 seasonNumber,
@@ -79,8 +81,7 @@ export async function GET(request) {
                 existsInLibrary: existingSeasons.includes(seasonNumber),
                 isMissing: missingSeasons.includes(seasonNumber),
                 hasTorrent: Boolean(torrentRow),
-                availableEpisodes,
-                availableEpisodeCount: availableEpisodes.length,
+                episodeCounts,
                 torrentInfo: summarizeTorrent(torrentRow),
             })
         }

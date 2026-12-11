@@ -7,6 +7,12 @@ import SubscriptionsIcon from '@mui/icons-material/Subscriptions'
 import { Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useState } from 'react'
+import {
+    SUBSCRIPTION_LANGUAGES,
+    SubscriptionLanguageToggle,
+    otherSubscriptionLanguage,
+    saveSubscription,
+} from './ui/SubscriptionLanguageToggle'
 
 const REFRESH_INTERVAL_MS = 60000
 
@@ -83,6 +89,19 @@ export const SubscriptionsWidget = () => {
         }
     }
 
+    const handleLanguageChange = async (subscription, language) => {
+        // Show the new language at once; saveSubscription makes the widget reload the stored state
+        setSubscriptions(prev => prev.map(sub => (
+            sub.tmdbId === subscription.tmdbId ? { ...sub, language, otherLanguageCount: 0 } : sub
+        )))
+        try {
+            await saveSubscription({ tmdbId: subscription.tmdbId, title: subscription.title, language })
+        } catch (error) {
+            console.error('Error changing subscription language:', error)
+            fetchSubscriptions()
+        }
+    }
+
     const activeSubscriptions = subscriptions.filter(sub => sub.active)
 
     if (loading || activeSubscriptions.length === 0) return null
@@ -141,9 +160,9 @@ export const SubscriptionsWidget = () => {
                                 return (
                                     <Box
                                         key={subscription.tmdbId}
-                                        className="flex items-center justify-between gap-2 bg-white/5 rounded-md p-2"
+                                        className="flex items-center gap-2 bg-white/5 rounded-md p-2"
                                     >
-                                        <Box className="min-w-0">
+                                        <Box className="min-w-0 flex-1">
                                             <Typography variant="body2" className="text-white truncate">
                                                 {subscription.title || `TMDB ${subscription.tmdbId}`}
                                             </Typography>
@@ -152,7 +171,17 @@ export const SubscriptionsWidget = () => {
                                                 {' • '}
                                                 Check {formatRelative(subscription.lastCheckedAt)}
                                             </Typography>
+                                            {subscription.otherLanguageCount > 0 && (
+                                                <Typography variant="caption" className="text-amber-300 block">
+                                                    {subscription.otherLanguageCount} Folge{subscription.otherLanguageCount !== 1 ? 'n' : ''} nur
+                                                    auf {SUBSCRIPTION_LANGUAGES[otherSubscriptionLanguage(subscription.language)]} verfügbar
+                                                </Typography>
+                                            )}
                                         </Box>
+                                        <SubscriptionLanguageToggle
+                                            value={subscription.language || 'de-DE'}
+                                            onChange={(language) => handleLanguageChange(subscription, language)}
+                                        />
                                         <Tooltip title="Abo entfernen">
                                             <IconButton
                                                 size="small"

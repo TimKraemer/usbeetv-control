@@ -5,7 +5,7 @@ import path from 'node:path'
 import { isTorrentComplete } from '@/app/lib/delugeTorrent'
 import { createListStore } from '@/app/lib/jsonStore'
 import { getAllAiredEpisodes } from '@/app/lib/subscriptionChecker'
-import { parseSeasonEpisode, sortTorrents } from '@/app/lib/tsApi'
+import { episodeKeysInLanguage, parseSeasonEpisode, sortTorrents } from '@/app/lib/tsApi'
 
 const row = (name, extra = {}) => ({ name, tags: [], isForeign: 0, added: 1, ...extra })
 
@@ -21,6 +21,18 @@ describe('sortTorrents', () => {
         const german = row('Film.2020.German.720p')
         expect(sortTorrents([foreign, german], { userLanguage: 'de-DE' })[0]).toBe(german)
     })
+})
+
+test('episodeKeysInLanguage counts single episodes per audio language', () => {
+    const rows = [
+        row('Show.S01E01.1080p.WEB', { isForeign: 1 }),
+        row('Show.S01E02.German.DL.1080p', { tags: ['dl'] }),
+        row('Show.S01E03.German.1080p'),
+        row('Show.S01.German.1080p', { isPack: 1 }),
+    ]
+    expect([...episodeKeysInLanguage(rows, 'de-DE', 'en')]).toEqual(['1:2', '1:3'])
+    expect([...episodeKeysInLanguage(rows, 'en-US', 'en')]).toEqual(['1:1', '1:2'])
+    expect(episodeKeysInLanguage(rows, 'en-US', 'ko').size).toBe(0)
 })
 
 test('parseSeasonEpisode', () => {

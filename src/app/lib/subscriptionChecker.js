@@ -1,6 +1,7 @@
 import { getLibraryItemsByTmdbId, getSeriesEpisodeKeys } from '@/app/lib/jellyfinApi'
 import { sendToDeluge } from '@/app/lib/sendToDeluge'
 import {
+    getSubscription,
     getSubscriptions,
     markEpisodeDownloaded,
     markSubscriptionChecked,
@@ -8,6 +9,7 @@ import {
 } from '@/app/lib/subscriptionStore'
 import { getTvShowDetails, isSeriesEnded } from '@/app/lib/tmdbApi'
 import {
+    episodeKeysInLanguage,
     fetchTorrentsByTmdbId,
     getDownloadUrl,
     isDolbyVision,
@@ -118,6 +120,10 @@ export async function checkSubscription(subscription) {
             return wantedKeys.has(key) ? key : null
         })
 
+        // Shown in the widget, so it is clear why nothing loads and that switching the language would help
+        const otherLanguageKeys = episodeKeysInLanguage(rows, language === 'en-US' ? 'de-DE' : 'en-US', originalLanguage)
+        const otherLanguageCount = [...wantedKeys].filter(key => !bestByEpisode.has(key) && otherLanguageKeys.has(key)).length
+
         for (const { season, episode } of wantedEpisodes) {
             const key = `${season}:${episode}`
             const row = bestByEpisode.get(key)
@@ -125,6 +131,13 @@ export async function checkSubscription(subscription) {
             if (downloads.length >= MAX_DOWNLOADS_PER_CHECK) {
                 console.warn(`[Subscriptions] ${label}: ${MAX_DOWNLOADS_PER_CHECK} downloads sent, the rest follows in the next check`)
                 break
+            }
+
+            // The tracker is slow: if the language was switched (or the subscription
+            // removed) since this check started, its picks are for the wrong language
+            if ((await getSubscription(tmdbId))?.language !== language) {
+                console.log(`[Subscriptions] ${label}: subscription changed during the check, stopping`)
+                return { tmdbId, title: subscription.title, downloads, message: 'Subscription changed during check' }
             }
 
             try {
@@ -143,7 +156,7 @@ export async function checkSubscription(subscription) {
             }
         }
 
-        await markSubscriptionChecked(tmdbId)
+        await markSubscriptionChecked(tmdbId, { otherLanguageCount })
         return { tmdbId, title: subscription.title, downloads }
     } catch (error) {
         console.error(`[Subscriptions] ${label}: check failed:`, error.message)
