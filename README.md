@@ -68,6 +68,12 @@ SUBSCRIPTION_CHECK_INTERVAL_MINUTES="30"
 DOWNLOAD_WATCH_INTERVAL_SECONDS="60"
 LIBRARY_SCAN_COOLDOWN_SECONDS="300"
 
+# Subscription upgrades: a folder as Deluge sees it, outside every Jellyfin library and on the
+# same volume as TV_DOWNLOAD_PATH. A better release of an episode downloads there, is moved into
+# the library when complete, and the old release is deleted once Jellyfin lists the new one.
+# Better releases are searched once a day. Empty = upgrades off
+TV_UPGRADE_STAGING_PATH=
+
 # Optional HTTP basic auth for the whole app ("user:password"), off when empty
 APP_BASIC_AUTH=
 ```

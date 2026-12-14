@@ -88,7 +88,7 @@ export async function fetchFromJellyfin(endpoint, queryParams = '', method = 'GE
 
 const ITEM_QUERIES = {
     Movie: '?Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds,DateCreated&Filters=IsNotFolder',
-    Series: '?Recursive=true&IncludeItemTypes=Series&Fields=ProviderIds,DateCreated,DateLastMediaAdded',
+    Series: '?Recursive=true&IncludeItemTypes=Series&Fields=ProviderIds,DateCreated,DateLastMediaAdded,Path',
 }
 
 const libraryCache = new Map() // type -> { items, expiresAt, inflight }
@@ -167,6 +167,27 @@ export async function getSeriesEpisodeKeys(seriesId) {
         present.add(`${episode.ParentIndexNumber}:${episode.IndexNumber}`)
     }
     return present
+}
+
+/** True when a series folder (one Series item per top-level folder) holds a real file for the episode. */
+export async function seriesFolderHasEpisode(seriesItem, season, episode) {
+    const data = await fetchFromJellyfin(
+        '/Items',
+        `?ParentId=${seriesItem.Id}&Recursive=true&IncludeItemTypes=Episode&Fields=Path,LocationType`
+    )
+    // Jellyfin groups the folders of one series and answers with the episodes of all of them, so the path decides
+    return (data.Items || []).some(item =>
+        item.LocationType !== 'Virtual' &&
+        item.ParentIndexNumber === season &&
+        item.IndexNumber === episode &&
+        item.Path?.startsWith(`${seriesItem.Path}/`)
+    )
+}
+
+/** Delete a library item from Jellyfin and its files from disk. */
+export async function deleteLibraryItem(itemId) {
+    await fetchFromJellyfin(`/Items/${itemId}`, '', 'DELETE', null, 30000)
+    invalidateLibraryCache()
 }
 
 // ---------------------------------------------------------------------------

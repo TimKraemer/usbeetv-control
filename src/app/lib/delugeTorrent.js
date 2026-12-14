@@ -67,7 +67,10 @@ export async function delugeRpc(sessionId, method, params = [], { timeoutMs = DE
     return result.result
 }
 
-export async function getTorrentsStatus(sessionId, keys = ['progress', 'state', 'name']) {
+// download_location is the Deluge 2 name of save_path; asking for both works on either version
+export const TORRENT_STATUS_KEYS = ['progress', 'state', 'name', 'download_location', 'save_path']
+
+export async function getTorrentsStatus(sessionId, keys = TORRENT_STATUS_KEYS) {
     const result = await delugeRpc(sessionId, 'web.update_ui', [keys, {}])
     return result?.torrents || {}
 }
@@ -85,6 +88,11 @@ export async function getTorrentInfo(sessionId, torrentPath) {
 
 export async function removeTorrent(sessionId, hash, removeData = true) {
     return delugeRpc(sessionId, 'core.remove_torrent', [hash, removeData])
+}
+
+/** Starts the move and returns at once; the torrent is in state "Moving" until it is done. */
+export async function moveStorage(sessionId, hashes, destination) {
+    await delugeRpc(sessionId, 'core.move_storage', [normalizeHashes(hashes), destination])
 }
 
 export async function forceRecheck(sessionId, hashes) {

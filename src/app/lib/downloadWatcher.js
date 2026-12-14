@@ -7,6 +7,7 @@ import {
     isTorrentComplete,
     torrentProgressRatio,
 } from '@/app/lib/delugeTorrent'
+import { advanceUpgrades } from '@/app/lib/episodeUpgrades'
 import { triggerLibraryScan } from '@/app/lib/jellyfinApi'
 import { addPendingDownloads, getPendingDownloads, removePendingDownloads } from '@/app/lib/pendingDownloads'
 
@@ -65,6 +66,11 @@ export async function watchPendingDownloads() {
         const torrents = await getTorrentsStatus(sessionId)
 
         const rechecked = await recheckForgottenTorrents(sessionId, torrents)
+
+        // Before the scan below: a finished upgrade is moved into the library first, so that scan already finds it
+        await advanceUpgrades(sessionId, torrents).catch(error => {
+            console.error('[Upgrades] Check failed:', error.message)
+        })
 
         const pending = await getPendingDownloads()
         const adopted = await adoptIncompleteTorrents(torrents, pending)

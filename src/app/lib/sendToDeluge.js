@@ -29,7 +29,8 @@ async function rememberPending(hash, type) {
     }
 }
 
-export async function sendToDeluge(torrentUrl, type) {
+/** `downloadLocation` overrides the library folder of `type`, for downloads that must stay out of Jellyfin's sight. */
+export async function sendToDeluge(torrentUrl, type, downloadLocation = null) {
     try {
         const sessionId = await authenticateDeluge()
 
@@ -55,7 +56,7 @@ export async function sendToDeluge(torrentUrl, type) {
             }
         }
 
-        const addedTorrents = await addTorrent(sessionId, torrentPath, type)
+        const addedTorrents = await addTorrent(sessionId, torrentPath, type, downloadLocation)
         const hash = torrentHashFromAddResult(addedTorrents) || infoHash
         if (hash) {
             await queueTop(sessionId, [hash]).catch(error => {

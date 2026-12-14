@@ -141,6 +141,24 @@ export function rankTorrent(row) {
     return score
 }
 
+/** Picture height from the tags or the release name (1080 for "1080p"), 0 when unknown. */
+export function getResolution(row) {
+    const text = [...(row.tags || []), row.name || ''].join(' ')
+    return Number(text.match(/(?:^|[\s._-])(\d{3,4})p(?=$|[\s._-])/i)?.[1] || 0)
+}
+
+/**
+ * True when `candidate` should replace an episode that was loaded as
+ * `current` ({ name, score }): it ranks higher and has no smaller picture.
+ * Dolby Vision never wins, its penalty keeps the rank below every other release.
+ * A loaded Dolby Vision release (the only one with a negative score) is replaced
+ * even by a smaller picture, as the first pick would have preferred that too.
+ */
+export function isUpgrade(candidate, current) {
+    return rankTorrent(candidate) > current.score &&
+        (current.score < 0 || getResolution(candidate) >= getResolution(current))
+}
+
 /**
  * Determine available audio tracks from v2 signals (empirically verified):
  * - isForeign === 1        -> original audio only, no German

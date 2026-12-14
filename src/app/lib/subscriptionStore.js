@@ -56,7 +56,7 @@ export async function setSubscriptionActive(tmdbId, active) {
     })
 }
 
-export async function markEpisodeDownloaded(tmdbId, { season, episode, torrentId, torrentName }) {
+export async function markEpisodeDownloaded(tmdbId, { season, episode, torrentId, torrentName, hash, score }) {
     return updateStore(subscriptions => {
         const subscription = subscriptions.find(sub => sub.tmdbId === Number(tmdbId))
         if (!subscription) return null
@@ -69,10 +69,23 @@ export async function markEpisodeDownloaded(tmdbId, { season, episode, torrentId
                 episode,
                 torrentId,
                 torrentName,
+                // Deluge hash and ranking score, so a better release can replace this one later
+                hash,
+                score,
                 at: new Date().toISOString(),
             })
         }
         return subscription
+    })
+}
+
+/** Change one downloaded episode in place; `change` gets the stored entry. */
+export async function updateDownloadedEpisode(tmdbId, season, episode, change) {
+    return updateStore(subscriptions => {
+        const entry = subscriptions.find(sub => sub.tmdbId === Number(tmdbId))
+            ?.downloaded.find(item => item.season === season && item.episode === episode)
+        if (entry) change(entry)
+        return entry || null
     })
 }
 

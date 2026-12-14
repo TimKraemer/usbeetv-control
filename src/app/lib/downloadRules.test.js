@@ -5,7 +5,8 @@ import path from 'node:path'
 import { isTorrentComplete } from '@/app/lib/delugeTorrent'
 import { createListStore } from '@/app/lib/jsonStore'
 import { getAllAiredEpisodes } from '@/app/lib/subscriptionChecker'
-import { episodeKeysInLanguage, parseSeasonEpisode, sortTorrents } from '@/app/lib/tsApi'
+import { nextUpgradeStep } from '@/app/lib/episodeUpgrades'
+import { episodeKeysInLanguage, isUpgrade, parseSeasonEpisode, sortTorrents } from '@/app/lib/tsApi'
 
 const row = (name, extra = {}) => ({ name, tags: [], isForeign: 0, added: 1, ...extra })
 
@@ -33,6 +34,26 @@ test('episodeKeysInLanguage counts single episodes per audio language', () => {
     expect([...episodeKeysInLanguage(rows, 'de-DE', 'en')]).toEqual(['1:2', '1:3'])
     expect([...episodeKeysInLanguage(rows, 'en-US', 'en')]).toEqual(['1:1', '1:2'])
     expect(episodeKeysInLanguage(rows, 'en-US', 'ko').size).toBe(0)
+})
+
+test('isUpgrade wants a higher rank and no smaller picture', () => {
+    const loaded = { name: 'Show.S01E01.German.1080p.WEB.x264', score: 0 }
+    expect(isUpgrade(row('Show.S01E01.German.1080p.BluRay.x264'), loaded)).toBe(true)
+    expect(isUpgrade(row('Show.S01E01.German.2160p.WEB', { tags: ['2160p', 'hevc', 'hdr10'] }), loaded)).toBe(true)
+    expect(isUpgrade(row('Show.S01E01.German.1080p.WEB.x264-OTHER'), loaded)).toBe(false)
+    expect(isUpgrade(row('Show.S01E01.German.720p.BluRay.x264'), loaded)).toBe(false)
+    expect(isUpgrade(row('Show.S01E01.German.DV.2160p.BluRay', { tags: ['hevc', 'dts'] }), loaded)).toBe(false)
+    // A loaded Dolby Vision release goes even for a smaller picture
+    expect(isUpgrade(row('Show.S01E01.German.1080p.WEB.x264'), { name: 'Show.S01E01.German.DV.2160p.WEB', score: -99 })).toBe(true)
+})
+
+test('nextUpgradeStep follows the new torrent from staging into the library', () => {
+    const staging = '/downloads/UPGRADES/'
+    expect(nextUpgradeStep(null, staging)).toBe('cancelled')
+    expect(nextUpgradeStep({ progress: 40, state: 'Downloading', download_location: '/downloads/UPGRADES' }, staging)).toBe('wait')
+    expect(nextUpgradeStep({ progress: 100, state: 'Seeding', download_location: '/downloads/UPGRADES' }, staging)).toBe('move')
+    expect(nextUpgradeStep({ progress: 100, state: 'Moving', download_location: '/downloads/UPGRADES' }, staging)).toBe('wait')
+    expect(nextUpgradeStep({ progress: 100, state: 'Seeding', save_path: '/downloads/SERIEN' }, staging)).toBe('swap')
 })
 
 test('parseSeasonEpisode', () => {
